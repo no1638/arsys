@@ -6,9 +6,10 @@
   <meta property="og:title" content="VHPelican">
   <meta property="og:description" content="Secure E2E Dual-Layer RSA + AES-256-GCM Encrypted Chat Application.">
   <meta property="og:url" content="https://no1638.github.io/arsys/vhp.html">
-  <meta property="og:image" content="vhp.png">
-  <link rel="icon" type="image/png" href="vhp.png">
-  
+  <meta property="og:image" content="https://github.com/no1638/arsys/blob/main/vhp.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+  <link rel="icon" type="image/png" href="https://github.com/no1638/arsys/blob/main/vhp.png">
+
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VHPelican // Encrypted Web Relay</title>
@@ -42,6 +43,7 @@
     body {
       width: 100%;
       height: 100%;
+      height: 100dvh;
       background: var(--bg);
       color: var(--text);
       font-family: var(--font-ui);
@@ -54,6 +56,7 @@
       width: 310px;
       min-width: 280px;
       height: 100vh;
+      height: 100dvh;
       background: var(--sidebar);
       border-right: 1px solid var(--border);
       display: flex;
@@ -62,7 +65,9 @@
       padding: 12px;
       gap: 12px;
       flex-shrink: 0;
+      z-index: 80;
     }
+
 
     .brand {
       display: flex;
@@ -139,6 +144,7 @@
     #main {
       flex: 1;
       height: 100vh;
+      height: 100dvh;
       min-width: 0;
       min-height: 0;
       display: flex;
@@ -157,7 +163,45 @@
       justify-content: space-between;
       padding: 0 14px;
     }
-    #room-title { font-family: var(--font-mono); font-size: 14px; font-weight: bold; }
+    /* Mobile Drawer Controls (Hidden on Desktop) */
+    #btn-menu,
+    #btn-close-sidebar {
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 4px 9px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      line-height: 1.2;
+      flex-shrink: 0;
+    }
+
+    #sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 70;
+    }
+    #sidebar-backdrop.open {
+      display: block;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    #room-title {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: bold;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     #typing-bar { font-size: 12px; color: var(--green); font-style: italic; }
 
     #feed {
@@ -402,6 +446,92 @@
       background: var(--card);
       border: 1px solid var(--border);
     }
+
+    @media (max-width: 768px) {
+      #btn-menu,
+      #btn-close-sidebar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 85vw;
+        max-width: 330px;
+        min-width: 0;
+        transform: translateX(-100%);
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        box-shadow: 6px 0 24px rgba(0, 0, 0, 0.6);
+        padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      }
+
+      #sidebar.open {
+        transform: translateX(0);
+      }
+
+      /* Prevent iOS Safari auto-zoom on input focus (requires >= 16px) */
+      input[type="text"],
+      input[type="password"],
+      textarea,
+      #msg-input {
+        font-size: 16px !important;
+      }
+
+      /* Larger touch targets for mobile fingers */
+      button {
+        padding: 9px 10px;
+        min-height: 38px;
+      }
+
+      #topbar {
+        padding: 0 10px;
+        gap: 8px;
+      }
+
+      #typing-bar {
+        max-width: 35%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #feed {
+        padding: 10px;
+        gap: 8px;
+      }
+
+      .msg-image {
+        max-width: 100%;
+        max-height: 240px;
+      }
+
+      #composer {
+        padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+        gap: 6px;
+      }
+
+      #attach-menu {
+        left: 10px;
+        bottom: calc(54px + env(safe-area-inset-bottom));
+        width: 195px;
+      }
+
+      .media-grid {
+        grid-template-columns: repeat(3, 1fr);
+        max-height: 50dvh;
+      }
+
+      #toast {
+        width: max-content;
+        max-width: 90vw;
+        text-align: center;
+        bottom: calc(68px + env(safe-area-inset-bottom));
+      }
+    }
   </style>
 </head>
 <body>
@@ -410,7 +540,10 @@
   <aside id="sidebar">
     <div class="brand">
       <h1>VHPELICAN // WEB</h1>
-      <span id="conn-badge" class="badge">OFFLINE</span>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span id="conn-badge" class="badge">OFFLINE</span>
+        <button id="btn-close-sidebar" aria-label="Close Menu">✕</button>
+      </div>
     </div>
 
 
@@ -477,7 +610,10 @@
   <!-- CENTER MAIN CHAT AREA -->
   <main id="main">
     <header id="topbar">
-      <div id="room-title">#Offline // Unlock Vault or Connect</div>
+      <div class="topbar-left">
+        <button id="btn-menu" aria-label="Open Menu">☰</button>
+        <div id="room-title">#Offline // Unlock Vault or Connect</div>
+      </div>
       <div id="typing-bar"></div>
     </header>
 
@@ -543,6 +679,45 @@
   <div id="toast"></div>
 
 <script>
+(() => {
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  const btnMenu = document.getElementById('btn-menu');
+  const btnCloseSidebar = document.getElementById('btn-close-sidebar');
+
+  const openDrawer = () => {
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+  };
+
+  const closeDrawer = () => {
+    sidebar.classList.remove('open');
+    backdrop.classList.remove('open');
+  };
+
+  btnMenu?.addEventListener('click', openDrawer);
+  btnCloseSidebar?.addEventListener('click', closeDrawer);
+  backdrop?.addEventListener('click', closeDrawer);
+
+  // Close drawer when opening modals from sidebar on mobile
+  ['btn-open-library', 'btn-add-emoji', 'btn-add-sticker'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      if (window.innerWidth <= 768) closeDrawer();
+    });
+  });
+
+  // Swipe left on sidebar to close on touch devices
+  let touchStartX = 0;
+  sidebar?.addEventListener('touchstart', (e) => {
+    touchStartX = e.changedTouches[0].screenX;
+  }, { passive: true });
+
+  sidebar?.addEventListener('touchend', (e) => {
+    const deltaX = e.changedTouches[0].screenX - touchStartX;
+    if (deltaX < -60) closeDrawer();
+  }, { passive: true });
+})();
+  
 (() => {
   const MAX_RAW_FILE_BYTES = 18 * 1024 * 1024;
   const MAX_VOICE_OGG_BYTES = 10 * 1024 * 1024;
