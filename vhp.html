@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VHPelican // Encrypted Web Relay</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.7.0/sql-wasm.js"></script>
+  <style>
+    :root {
+      --bg: #111214;
+      --sidebar: #18191c;
+      --panel: #1e2024;
+      --card: #24272c;
+      --border: #31353c;
+      --accent: #565B5E;
+      --accent-hover: #686e72;
+      --green: #22c55e;
+      --red: #9c1c22;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --text: #eceef1;
+      --subtext: #9ca3af;
+      --font-mono: "Consolas", "Courier New", monospace;
+      --font-ui: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar */
+    #sidebar {
+      width: 310px;
+      min-width: 280px;
+      height: 100vh;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 12px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand h1 { font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.5px; }
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--subtext);
+    }
+    .badge.online { color: var(--green); border-color: #166534; }
+
+    .section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .section-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--subtext);
+      letter-spacing: 0.6px;
+    }
+
+    input, button, select {
+      font-family: var(--font-ui);
+      font-size: 13px;
+      color: var(--text);
+      border-radius: 0;
+    }
+
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      background: #101113;
+      border: 1px solid var(--border);
+      padding: 7px 9px;
+      outline: none;
+    }
+    input:focus { border-color: #7c8287; }
+
+    button {
+      background: var(--accent);
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.12s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.danger { background: #7f1d1d; border-color: #991b1b; }
+    button.danger:hover:not(:disabled) { background: var(--danger); }
+    button.green { background: #14532d; border-color: #166534; }
+    button.green:hover:not(:disabled) { background: #15803d; }
+    button.red { background: #9c1c22; border-color: #8a1c21; }
+    button.red:hover:not(:disabled) { background: #73161a; }
+
+    .row { display: flex; gap: 6px; }
+    .row > * { flex: 1; }
+
+    /* Center Main Chat Area */
+    #main {
+      flex: 1;
+      height: 100vh;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    #topbar {
+      height: 46px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+    }
+    #room-title { font-family: var(--font-mono); font-size: 14px; font-weight: bold; }
+    #typing-bar { font-size: 12px; color: var(--green); font-style: italic; }
+
+    #feed {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #feed > * {
+      flex-shrink: 0;
+    }
+
+    .sys-msg {
+      align-self: center;
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--subtext);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      max-width: 90%;
+    }
+
+    /* Framed Message Card */
+    .msg {
+      flex-shrink: 0;
+      background: #2b2d31;
+      border: 1px solid #3f4147;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .msg.own {
+      background: #2e3338;
+      border-color: #3a5a48;
+    }
+
+    .msg-header {
+      background: #111214;
+      border-bottom: 1px solid #232428;
+      padding: 6px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #949ba4;
+    }
+
+    .msg.own .msg-header {
+      background: #0d1411;
+      border-bottom-color: #1f3328;
+    }
+
+    .msg-author {
+      font-weight: 700;
+      color: #f2f3f5;
+      letter-spacing: 0.2px;
+    }
+
+    .msg.own .msg-author {
+      color: #4ade80;
+    }
+
+    .msg-header span:last-child {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #80848e;
+    }
+
+    .msg-body {
+      padding: 10px 12px;
+      color: #e3e5e8;
+      font-size: 14px;
+      line-height: 1.45;
+      word-break: break-word;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .inline-emoji {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+      vertical-align: middle;
+      cursor: pointer;
+    }
+    .inline-sticker {
+      width: 105px;
+      height: 105px;
+      object-fit: contain;
+      display: block;
+      margin-top: 4px;
+      cursor: pointer;
+    }
+    .msg-image {
+      max-width: 280px;
+      max-height: 220px;
+      object-fit: contain;
+      border: 1px solid var(--border);
+      background: #111214;
+    }
+
+    .file-card, .voice-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .save-media-btn {
+      font-size: 11px;
+      padding: 4px 8px;
+      align-self: flex-start;
+    }
+
+    /* Bottom Chat Input Bar */
+    #composer {
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      position: relative;
+    }
+    #msg-input {
+      flex: 1;
+      background: #101113;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 10px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      resize: none;
+      min-height: 38px;
+      max-height: 120px;
+      line-height: 1.35;
+      outline: none;
+    }
+    #msg-input:focus { border-color: #7c8287; }
+
+    /* Floating Attachment Menu above '+' */
+    #attach-menu {
+      position: absolute;
+      bottom: 54px;
+      left: 12px;
+      width: 175px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      z-index: 50;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.55);
+    }
+    #attach-menu.open { display: flex; }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 390px;
+      max-width: 94vw;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .modal h3 { font-family: var(--font-mono); font-size: 14px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .media-cell {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .media-cell:hover { border-color: var(--green); }
+    .media-cell img { width: 42px; height: 42px; object-fit: contain; }
+    .media-cell span { font-size: 10px; font-family: var(--font-mono); color: var(--subtext); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+    #toast {
+      position: fixed;
+      bottom: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #14532d;
+      border: 1px solid #166534;
+      color: #fff;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    #toast.show { opacity: 1; }
+    #toast.error { background: #7f1d1d; border-color: #991b1b; }
+
+    .roster-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      padding: 4px 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LEFT SIDEBAR: VAULT, ROOM CONTROLS & SETTINGS -->
+  <aside id="sidebar">
+    <div class="brand">
+      <h1>VHPELICAN // WEB</h1>
+      <span id="conn-badge" class="badge">OFFLINE</span>
+    </div>
+
+
+
+    <!-- Encrypted SQLite Vault Section -->
+    <div class="section" id="vault-section">
+      <div class="section-title">Encrypted SQLite Vault</div>
+      <div id="vault-logged-out" style="display:flex; flex-direction:column; gap:6px;">
+        <input type="text" id="vault-user" placeholder="Username" />
+        <input type="password" id="vault-pass" placeholder="Master Vault Password" />
+        <div class="row">
+          <button id="btn-login" class="red">Unlock Vault</button>
+          <button id="btn-register">Create Vault</button>
+        </div>
+      </div>
+      <div id="vault-logged-in" style="display:none; flex-direction:column; gap:6px;">
+        <div style="font-size:12px; color:#4ade80; font-family:var(--font-mono);">
+          Active User: <span id="active-user-lbl"></span>
+        </div>
+        <div class="row">
+          <button id="btn-export-db">Export .db</button>
+          <button id="btn-import-db">Import .db</button>
+        </div>
+        <button id="btn-logout" class="danger">Lock Vault</button>
+      </div>
+            <input type="file" id="import-db-input" accept=".db,.sqlite,.sqlite3" style="display:none;" />
+    </div>
+
+    <!-- Encrypted Room Relay Section -->
+    <div class="section">
+      <div class="section-title">Encrypted Room Relay</div>
+      <input type="text" id="relay-domain" placeholder="https://workers.dev" />
+      <input type="text" id="room-name" placeholder="Room Name (e.g. pelican-nest)" />
+      <input type="password" id="room-pass" placeholder="Mandatory Room Password" />
+      <div class="row">
+        <button id="btn-host" class="red">Host Room</button>
+        <button id="btn-join">Join Room</button>
+      </div>
+      <div class="row">
+        <button id="btn-paste-link">Join via Link</button>
+        <button id="btn-copy-link">Copy Invite</button>
+      </div>
+    </div>
+
+    <!-- Active Room Roster -->
+    <div class="section" id="roster-section" style="display:none;">
+      <div class="section-title">Active Peers</div>
+      <div id="roster-list" style="display:flex; flex-direction:column; gap:4px;"></div>
+      <button id="btn-leave-room" class="danger">Leave / Delete Room</button>
+    </div>
+
+    <!-- Custom Emoji & Sticker Controls -->
+    <div class="section">
+      <div class="section-title">Custom Emojis & Stickers</div>
+      <div class="row">
+        <button id="btn-open-library">Open Library</button>
+        <button id="btn-add-emoji">+Emoji</button>
+        <button id="btn-add-sticker">+Sticker</button>
+      </div>
+      <input type="file" id="media-upload-input" accept="image/*" style="display:none;" />
+    </div>
+  </aside>
+
+  <!-- CENTER MAIN CHAT AREA -->
+  <main id="main">
+    <header id="topbar">
+      <div id="room-title">#Offline // Unlock Vault or Connect</div>
+      <div id="typing-bar"></div>
+    </header>
+
+    <div id="feed"></div>
+
+    <div id="composer">
+      <div id="attach-menu">
+        <button id="menu-file">Upload File (18MB)</button>
+        <button id="menu-voice">Voice Message (.ogg)</button>
+        <button id="menu-emoji">Emoji Library</button>
+      </div>
+      <button id="btn-attach" style="width:38px; height:38px; font-size:18px;">+</button>
+      <textarea id="msg-input" rows="1" placeholder="Type encrypted message..."></textarea>
+      <button id="btn-send" class="red" style="height:38px; padding:0 16px;">Send</button>
+      <input type="file" id="file-attach-input" style="display:none;" />
+    </div>
+  </main>
+
+  <!-- EMOJI / STICKER LIBRARY MODAL -->
+  <div class="modal-backdrop" id="modal-library">
+    <div class="modal">
+      <h3>Encrypted Emojis & Stickers</h3>
+      <input type="text" id="lib-search" placeholder="Search :emoji: or s:sticker:..." />
+      <div class="media-grid" id="lib-grid"></div>
+      <button id="btn-close-lib">Close</button>
+    </div>
+  </div>
+
+  <!-- SAVE / NAME CUSTOM MEDIA MODAL -->
+  <div class="modal-backdrop" id="modal-save-media">
+    <div class="modal">
+      <h3 id="save-media-title">Save Custom Media</h3>
+      <img id="save-media-preview" style="width:64px; height:64px; object-fit:contain; align-self:center;" />
+      <input type="text" id="save-media-name" placeholder="Name (letters, numbers, _ or -)" />
+      <div class="row">
+        <button id="btn-confirm-save-media" class="green">Save to Vault</button>
+        <button id="btn-cancel-save-media">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VOICE RECORDER MODAL -->
+  <div class="modal-backdrop" id="modal-voice">
+    <div class="modal">
+      <h3>Voice Message Recorder // RAM OGG</h3>
+      <div style="background:#111214; border:1px solid var(--border); padding:10px; text-align:center;">
+        <div id="rec-status" style="font-family:var(--font-mono); font-size:13px; color:var(--subtext);">READY TO RECORD</div>
+        <div id="rec-timer" style="font-family:var(--font-mono); font-size:13px; margin-top:4px;">0:00 | 0.0 KB / 10.0 MB</div>
+      </div>
+      <div class="row">
+        <button id="rec-start" class="green">Start</button>
+        <button id="rec-pause" disabled>Pause</button>
+        <button id="rec-stop" class="danger" disabled>Stop</button>
+      </div>
+      <div class="row" id="rec-post-row" style="display:none;">
+        <button id="rec-send" class="green">Send Voice (.ogg)</button>
+        <button id="rec-discard">Discard</button>
+      </div>
+      <button id="rec-close">Close</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script>
+(() => {
+  const MAX_RAW_FILE_BYTES = 18 * 1024 * 1024;
+  const MAX_VOICE_OGG_BYTES = 10 * 1024 * 1024;
+  const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"]);
+  const TOKEN_PATTERN = /((?:s:|:)[a-zA-Z0-9_-]+:)/g;
+
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  function showToast(msg, isError = false, ms = 2800) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = isError ? "show error" : "show";
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.className = ""; }, ms);
+  }
+
+  function bytesToB64(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function toUrlSafeB64(bytes) {
+    return bytesToB64(bytes).replace(/\+/g, "-").replace(/\//g, "_");
+  }
+
+  function fromUrlSafeB64(str) {
+    let s = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    return b64ToBytes(s);
+  }
+
+  class RoomCrypto {
+    constructor(domain, roomName, roomPassword, sessionKey = "default") {
+      this.domain = RoomCrypto.normalizeDomain(domain);
+      this.roomName = (roomName || "").trim();
+      this.roomPassword = roomPassword || "";
+      this.sessionKey = (sessionKey || "default").trim();
+      if (!this.domain || !this.roomName || !this.roomPassword) {
+        throw new Error("Domain, room name, and room password are required.");
+      }
+      this.roomToken = "";
+      this.innerKey = null;
+      this.outerKey = null;
+    }
+
+    static normalizeDomain(domain) {
+      let d = (domain || "").trim().replace(/\/+$/, "");
+      if (!d) return "";
+      if (!d.startsWith("http://") && !d.startsWith("https://")) d = "https://" + d;
+      return d;
+    }
+
+    async init() {
+      const secretMaterial = enc.encode(`${this.roomName}:${this.roomPassword}:${this.sessionKey}`);
+      const prefix = enc.encode("vhpelican-route:");
+      const routeInput = new Uint8Array(prefix.length + secretMaterial.length);
+      routeInput.set(prefix);
+      routeInput.set(secretMaterial, prefix.length);
+      const hashBuf = await crypto.subtle.digest("SHA-256", routeInput);
+      this.roomToken = Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, "0")).join("");
+
+      const baseKey = await crypto.subtle.importKey("raw", secretMaterial, "PBKDF2", false, ["deriveKey"]);
+      this.innerKey = await crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: enc.encode("vhpelican-inner-v1"), iterations: 100000, hash: "SHA-256" },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+      this.outerKey = await crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: enc.encode("vhpelican-outer-v1"), iterations: 100000, hash: "SHA-256" },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+      return this;
+    }
+
+    buildShareLink() {
+      const host = this.domain.replace(/^https?:\/\//, "");
+      const pwdB64 = toUrlSafeB64(enc.encode(this.roomPassword));
+      const sessB64 = toUrlSafeB64(enc.encode(this.sessionKey));
+      return `vhpelican://${host}/${this.roomName}#${pwdB64}:${sessB64}`;
+    }
+
+    static async fromShareLink(link) {
+      const raw = (link || "").trim();
+      if (!raw.startsWith("vhpelican://")) throw new Error("Link must start with vhpelican://");
+      const rest = raw.slice("vhpelican://".length);
+      const hashIdx = rest.indexOf("#");
+      const slashIdx = rest.indexOf("/");
+      if (hashIdx === -1 || slashIdx === -1 || slashIdx > hashIdx) throw new Error("Malformed invite link.");
+
+      const host = rest.slice(0, slashIdx);
+      const room = rest.slice(slashIdx + 1, hashIdx);
+      const fragment = rest.slice(hashIdx + 1);
+
+      let pwd, sess = "default";
+      if (fragment.includes(":")) {
+        const [pB64, sB64] = fragment.split(":", 2);
+        pwd = dec.decode(fromUrlSafeB64(pB64));
+        sess = dec.decode(fromUrlSafeB64(sB64)) || "default";
+      } else {
+        pwd = dec.decode(fromUrlSafeB64(fragment));
+      }
+      return await new RoomCrypto(host, room, pwd, sess).init();
+    }
+
+    async encryptPacket(payloadObj) {
+      const plainBytes = enc.encode(JSON.stringify(payloadObj));
+      const innerIv = crypto.getRandomValues(new Uint8Array(12));
+      const innerCtBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv: innerIv }, this.innerKey, plainBytes);
+      const innerEnv = enc.encode(JSON.stringify({
+        iv: bytesToB64(innerIv),
+        ct: bytesToB64(new Uint8Array(innerCtBuf))
+      }));
+
+      const outerIv = crypto.getRandomValues(new Uint8Array(12));
+      const outerCtBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv: outerIv }, this.outerKey, innerEnv);
+      return {
+        outer_iv: bytesToB64(outerIv),
+        ciphertext: bytesToB64(new Uint8Array(outerCtBuf))
+      };
+    }
+
+    async decryptPacket(outerIvB64, ciphertextB64) {
+      try {
+        const outerIv = b64ToBytes(outerIvB64);
+        const outerCt = b64ToBytes(ciphertextB64);
+        const innerEnvBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: outerIv }, this.outerKey, outerCt);
+        const innerEnv = JSON.parse(dec.decode(new Uint8Array(innerEnvBuf)));
+        const innerIv = b64ToBytes(innerEnv.iv);
+        const innerCt = b64ToBytes(innerEnv.ct);
+        const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: innerIv }, this.innerKey, innerCt);
+        return JSON.parse(dec.decode(new Uint8Array(plainBuf)));
+      } catch {
+      return null;
+    }
+  }
+}
+
+class WebFernet {
+    constructor(fernetKeyBytes) {
+      this.signKeyRaw = fernetKeyBytes.slice(0, 16);
+      this.encKeyRaw = fernetKeyBytes.slice(16, 32);
+    }
+
+    async encrypt(plainBytes) {
+      const iv = crypto.getRandomValues(new Uint8Array(16));
+      const aesKey = await crypto.subtle.importKey("raw", this.encKeyRaw, { name: "AES-CBC" }, false, ["encrypt"]);
+      const ctBuf = await crypto.subtle.encrypt({ name: "AES-CBC", iv }, aesKey, plainBytes);
+      const ct = new Uint8Array(ctBuf);
+
+      const header = new Uint8Array(1 + 8 + 16 + ct.length);
+      header[0] = 0x80;
+      const view = new DataView(header.buffer);
+      view.setBigUint64(1, BigInt(Math.floor(Date.now() / 1000)), false);
+      header.set(iv, 9);
+      header.set(ct, 25);
+
+      const hmacKey = await crypto.subtle.importKey("raw", this.signKeyRaw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sigBuf = await crypto.subtle.sign("HMAC", hmacKey, header);
+      const sig = new Uint8Array(sigBuf);
+
+      const full = new Uint8Array(header.length + 32);
+      full.set(header);
+      full.set(sig, header.length);
+      return toUrlSafeB64(full);
+    }
+
+    async decrypt(tokenStr) {
+      const raw = fromUrlSafeB64(tokenStr);
+      if (raw.length < 57 || raw[0] !== 0x80) throw new Error("Invalid Fernet token");
+      const header = raw.slice(0, raw.length - 32);
+      const sig = raw.slice(raw.length - 32);
+
+      const hmacKey = await crypto.subtle.importKey("raw", this.signKeyRaw, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+      const valid = await crypto.subtle.verify("HMAC", hmacKey, sig, header);
+      if (!valid) throw new Error("Invalid Fernet HMAC");
+
+      const iv = header.slice(9, 25);
+      const ct = header.slice(25);
+      const aesKey = await crypto.subtle.importKey("raw", this.encKeyRaw, { name: "AES-CBC" }, false, ["decrypt"]);
+      const ptBuf = await crypto.subtle.decrypt({ name: "AES-CBC", iv }, aesKey, ct);
+      return new Uint8Array(ptBuf);
+    }
+  }
+
+  const VaultDB = {
+    SQL: null,
+    db: null,
+    username: "",
+    fernet: null,
+    mediaCache: {},
+
+    async initSql() {
+      if (!this.SQL) {
+        this.SQL = await initSqlJs({
+          locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.7.0/${file}`
+        });
+      }
+    },
+
+    async deriveSecrets(password, saltBytes) {
+      const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: saltBytes, iterations: 310000, hash: "SHA-256" },
+        baseKey,
+        512
+      );
+      const dk = new Uint8Array(bits);
+      const authHash = Array.from(dk.slice(0, 32)).map(b => b.toString(16).padStart(2, "0")).join("");
+      const fernetKey = dk.slice(32, 64);
+      return { authHash, fernetKey };
+    },
+
+    _idbOpen() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("VHPelicanVaultStore", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("dbs");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    async saveDbToBrowser() {
+      if (!this.db || !this.username) return;
+      const exported = this.db.export();
+      const idb = await this._idbOpen();
+      const tx = idb.transaction("dbs", "readwrite");
+      tx.objectStore("dbs").put(exported, this.username.toLowerCase());
+    },
+
+    async loadDbFromBrowser(username) {
+      const idb = await this._idbOpen();
+      return new Promise(resolve => {
+        const tx = idb.transaction("dbs", "readonly");
+        const req = tx.objectStore("dbs").get(username.toLowerCase());
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    },
+
+    async createAccount(username, password) {
+      await this.initSql();
+      username = username.trim();
+      if (!username || !password) throw new Error("Username and password required.");
+      const accounts = JSON.parse(localStorage.getItem("vhp_accounts") || "{}");
+      if (accounts[username.toLowerCase()]) throw new Error("Account already exists locally.");
+
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const { authHash, fernetKey } = await this.deriveSecrets(password, salt);
+
+      accounts[username.toLowerCase()] = {
+        username,
+        salt: bytesToB64(salt),
+        auth_hash: authHash
+      };
+      localStorage.setItem("vhp_accounts", JSON.stringify(accounts));
+
+      this.db = new this.SQL.Database();
+      this.db.run(`
+        CREATE TABLE IF NOT EXISTS user_vault (key_name TEXT PRIMARY KEY, encrypted_blob BLOB NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS local_media (media_id TEXT PRIMARY KEY, media_type TEXT NOT NULL, encrypted_payload BLOB NOT NULL, created_at TEXT NOT NULL);
+      `);
+      this.username = username;
+      this.fernet = new WebFernet(fernetKey);
+      await this.saveDbToBrowser();
+      await this.reloadMedia();
+    },
+
+    async authenticate(username, password) {
+      await this.initSql();
+      username = username.trim();
+      const accounts = JSON.parse(localStorage.getItem("vhp_accounts") || "{}");
+      const rec = accounts[username.toLowerCase()];
+      if (!rec) throw new Error("Account not found in browser storage. Create or import .db.");
+
+      const salt = b64ToBytes(rec.salt);
+      const { authHash, fernetKey } = await this.deriveSecrets(password, salt);
+      if (authHash !== rec.auth_hash) throw new Error("Invalid master password.");
+
+      const savedBytes = await this.loadDbFromBrowser(rec.username);
+      this.db = savedBytes ? new this.SQL.Database(savedBytes) : new this.SQL.Database();
+      this.db.run(`
+        CREATE TABLE IF NOT EXISTS user_vault (key_name TEXT PRIMARY KEY, encrypted_blob BLOB NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS local_media (media_id TEXT PRIMARY KEY, media_type TEXT NOT NULL, encrypted_payload BLOB NOT NULL, created_at TEXT NOT NULL);
+      `);
+      this.username = rec.username;
+      this.fernet = new WebFernet(fernetKey);
+      await this.reloadMedia();
+    },
+
+    async importExternalDb(fileBytes, username, password) {
+      await this.initSql();
+      const testDb = new this.SQL.Database(new Uint8Array(fileBytes));
+      const accounts = JSON.parse(localStorage.getItem("vhp_accounts") || "{}");
+      const rec = accounts[username.toLowerCase()];
+      if (rec) {
+        const { authHash, fernetKey } = await this.deriveSecrets(password, b64ToBytes(rec.salt));
+        if (authHash !== rec.auth_hash) throw new Error("Invalid password for imported database.");
+        this.fernet = new WebFernet(fernetKey);
+      } else {
+        throw new Error("Create the local account with the same username & master password first, then import its .db file.");
+      }
+      this.db = testDb;
+      this.username = rec.username;
+      await this.saveDbToBrowser();
+      await this.reloadMedia();
+    },
+
+    async saveMedia(name, mediaType, pngB64) {
+      if (!this.db || !this.fernet) throw new Error("Unlock your vault first.");
+      const cleanName = name.trim().replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+|_+$/g, "").toLowerCase();
+      if (!cleanName) throw new Error("Invalid media name.");
+
+      const mediaId = `${mediaType}:${cleanName}`;
+      const payload = JSON.stringify({ name: cleanName, type: mediaType, b64_png: pngB64 });
+      const encryptedBlob = await this.fernet.encrypt(enc.encode(payload));
+
+      this.db.run(
+        `INSERT INTO local_media (media_id, media_type, encrypted_payload, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(media_id) DO UPDATE SET encrypted_payload=excluded.encrypted_payload, created_at=excluded.created_at`,
+        [mediaId, mediaType, enc.encode(encryptedBlob), new Date().toISOString()]
+      );
+      await this.saveDbToBrowser();
+      await this.reloadMedia();
+      return cleanName;
+    },
+
+    async deleteMedia(name, mediaType) {
+      if (!this.db) return;
+      this.db.run("DELETE FROM local_media WHERE media_id = ?", [`${mediaType}:${name}`]);
+      await this.saveDbToBrowser();
+      await this.reloadMedia();
+    },
+
+    async reloadMedia() {
+      this.mediaCache = {};
+      if (!this.db || !this.fernet) return;
+      const res = this.db.exec("SELECT encrypted_payload FROM local_media ORDER BY created_at DESC");
+      if (!res.length) return;
+      for (const row of res[0].values) {
+        try {
+          const blob = row[0] instanceof Uint8Array ? dec.decode(row[0]) : String(row[0]);
+          const plainBytes = await this.fernet.decrypt(blob);
+          const data = JSON.parse(dec.decode(plainBytes));
+          const token = data.type === "sticker" ? `s:${data.name}:` : `:${data.name}:`;
+          this.mediaCache[token] = { name: data.name, type: data.type, b64: data.b64_png };
+        } catch (e) {
+          console.warn("Skipped unreadable vault media row:", e);
+        }
+      }
+    }
+  };
+
+  const Session = {
+    crypto: null,
+    username: "",
+    isOwner: false,
+    lastSeq: 0,
+    peers: {},
+    pollTimer: null,
+    lastTypingSent: 0,
+
+    getEffectiveUser() {
+      return VaultDB.username || document.getElementById("vault-user").value.trim() || `WebGuest_${Math.floor(100 + Math.random() * 899)}`;
+    },
+
+    async probeRoom(cryptoObj) {
+      const r0 = await fetch(`${cryptoObj.domain}/poll?room=${cryptoObj.roomToken}&since=999999999`);
+      if (!r0.ok) throw new Error(`Relay HTTP ${r0.status}`);
+      const d0 = await r0.json();
+      let sinceSeq = d0.latest_seq || 0;
+
+      const probeEnv = await cryptoObj.encryptPacket({ kind: "sys_ping", sender: this.getEffectiveUser() });
+      await fetch(`${cryptoObj.domain}/send?room=${cryptoObj.roomToken}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(probeEnv)
+      });
+      const deadline = Date.now() + 3500;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 850));
+        const rp = await fetch(`${cryptoObj.domain}/poll?room=${cryptoObj.roomToken}&since=${sinceSeq}`);
+        if (rp.ok) {
+          const dp = await rp.json();
+          for (const item of (dp.messages || [])) {
+            if ((item.seq || 0) > sinceSeq) sinceSeq = item.seq;
+            const pkt = await cryptoObj.decryptPacket(item.outer_iv, item.ciphertext);
+            if (pkt && pkt.sender !== this.getEffectiveUser()) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    },
+
+    async connect(cryptoObj, isOwner) {
+      if (this.crypto) await this.disconnect();
+      this.crypto = cryptoObj;
+      this.username = this.getEffectiveUser();
+      this.isOwner = isOwner;
+      this.lastSeq = 0;
+      this.peers = { [this.username]: { is_owner: isOwner, last_seen: Date.now() } };
+
+      try {
+        const r0 = await fetch(`${cryptoObj.domain}/poll?room=${cryptoObj.roomToken}&since=999999999`);
+        if (r0.ok) this.lastSeq = (await r0.json()).latest_seq || 0;
+      } catch {}
+
+      document.getElementById("conn-badge").textContent = "ONLINE";
+      document.getElementById("conn-badge").classList.add("online");
+      document.getElementById("room-title").textContent = `#${cryptoObj.roomName} (${isOwner ? "OWNER" : "GUEST"})`;
+      document.getElementById("roster-section").style.display = "flex";
+      this.renderRoster();
+      addSystemMessage(`Connected to '${cryptoObj.roomName}' (Double AES-256-GCM).`);
+
+      await this.sendPacket({ kind: "sys_join", sender: this.username, is_owner: isOwner });
+      this.startPolling();
+    },
+
+    async disconnect(reason = "Disconnected from room.", skipLeave = false) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+      if (this.crypto && !skipLeave) {
+        try {
+          await this.sendPacket({ kind: "sys_leave", sender: this.username });
+        } catch {}
+      }
+      this.crypto = null;
+      this.isOwner = false;
+      this.peers = {};
+      document.getElementById("feed").innerHTML = "";
+      document.getElementById("conn-badge").textContent = "OFFLINE";
+      document.getElementById("conn-badge").classList.remove("online");
+      document.getElementById("room-title").textContent = `#${this.username || "Offline"} // Offline`;
+      document.getElementById("roster-section").style.display = "none";
+      addSystemMessage(reason);
+    },
+
+    async deleteRoom() {
+      if (!this.crypto || !this.isOwner) return;
+      const c = this.crypto;
+      try {
+        const env = await c.encryptPacket({ kind: "sys_room_deleted", sender: this.username });
+        await fetch(`${c.domain}/send?room=${c.roomToken}`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(env)
+        });
+        await fetch(`${c.domain}/delete?room=${c.roomToken}`, { method: "POST" });
+      } catch {}
+      await this.disconnect("Room deleted and wiped from relay memory.", true);
+    },
+
+    async sendPacket(payloadObj) {
+      if (!this.crypto) return;
+      const env = await this.crypto.encryptPacket(payloadObj);
+      const resp = await fetch(`${this.crypto.domain}/send?room=${this.crypto.roomToken}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(env)
+      });
+      if (!resp.ok) {
+        addSystemMessage(`Relay error: HTTP ${resp.status}`);
+      }
+    },
+
+    startPolling() {
+      let lastHb = Date.now();
+      this.pollTimer = setInterval(async () => {
+        if (!this.crypto) return;
+        try {
+          if (Date.now() - lastHb >= 15000) {
+            lastHb = Date.now();
+            this.sendPacket({ kind: "sys_heartbeat", sender: this.username, is_owner: this.isOwner });
+          }
+          const resp = await fetch(`${this.crypto.domain}/poll?room=${this.crypto.roomToken}&since=${this.lastSeq}`);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          for (const item of (data.messages || [])) {
+            if ((item.seq || 0) > this.lastSeq) this.lastSeq = item.seq;
+            const pkt = await this.crypto.decryptPacket(item.outer_iv, item.ciphertext);
+            if (pkt) await this.handlePacket(pkt);
+          }
+        } catch {}
+      }, 2000);
+    },
+
+    async handlePacket(pkt) {
+      const kind = pkt.kind || "chat";
+      const sender = pkt.sender || "Unknown";
+
+      if (sender && kind !== "sys_ping") {
+        this.peers[sender] = {
+          is_owner: Boolean(pkt.is_owner ?? this.peers[sender]?.is_owner ?? false),
+          last_seen: Date.now()
+        };
+      }
+
+      if (kind === "sys_ping") {
+        if (sender !== this.username) {
+          await this.sendPacket({ kind: "sys_heartbeat", sender: this.username, is_owner: this.isOwner });
+        }
+        return;
+      } else if (kind === "sys_typing") {
+        if (sender !== this.username) {
+          const tb = document.getElementById("typing-bar");
+          tb.textContent = `${sender} is typing...`;
+          clearTimeout(tb._t);
+          tb._t = setTimeout(() => { tb.textContent = ""; }, 3500);
+        }
+      } else if (kind === "sys_join") {
+        if (sender !== this.username) {
+          addSystemMessage(`${sender} joined the room.`);
+          await this.sendPacket({ kind: "sys_heartbeat", sender: this.username, is_owner: this.isOwner });
+        }
+      } else if (kind === "sys_leave") {
+        delete this.peers[sender];
+        if (sender !== this.username) addSystemMessage(`${sender} left the room.`);
+      } else if (kind === "sys_kick") {
+        const target = pkt.target;
+        delete this.peers[target];
+        if (target === this.username) {
+          await this.disconnect(`You were kicked from the room by ${sender}.`, true);
+          return;
+        } else if (sender !== this.username) {
+          addSystemMessage(`${target} was kicked by ${sender}.`);
+        }
+      } else if (kind === "sys_room_deleted") {
+        if (sender !== this.username) {
+          await this.disconnect(`Room was deleted by owner (${sender}).`, true);
+          return;
+        }
+      } else if (kind === "chat" && sender !== this.username) {
+        renderMessageCard(pkt, false);
+      }
+
+      this.renderRoster();
+    },
+
+    renderRoster() {
+      const list = document.getElementById("roster-list");
+      list.innerHTML = "";
+      for (const [user, info] of Object.entries(this.peers)) {
+        const row = document.createElement("div");
+        row.className = "roster-item";
+        row.innerHTML = `<span>${user}${info.is_owner ? " [OWNER]" : ""}</span>`;
+        if (this.isOwner && user !== this.username) {
+          const kickBtn = document.createElement("button");
+          kickBtn.textContent = "Kick";
+          kickBtn.className = "danger";
+          kickBtn.style.padding = "2px 6px";
+          kickBtn.style.fontSize = "11px";
+          kickBtn.onclick = async () => {
+            delete this.peers[user];
+            this.renderRoster();
+            await this.sendPacket({ kind: "sys_kick", sender: this.username, target: user });
+            addSystemMessage(`Kicked '${user}' from the room.`);
+          };
+          row.appendChild(kickBtn);
+        }
+        list.appendChild(row);
+      }
+    }
+  };
+
+const feedEl = document.getElementById("feed");
+
+  function scrollFeed() {
+    requestAnimationFrame(() => {
+      feedEl.scrollTop = feedEl.scrollHeight;
+      setTimeout(() => {
+        feedEl.scrollTop = feedEl.scrollHeight;
+      }, 50);
+    });
+  }
+
+  function addSystemMessage(text) {
+    const div = document.createElement("div");
+    div.className = "sys-msg";
+    div.textContent = `* ${text}`;
+    feedEl.appendChild(div);
+    scrollFeed();
+  }
+
+  function makeSaveButton(label, getBlobFn, filename) {
+    const btn = document.createElement("button");
+    btn.className = "save-media-btn";
+    btn.textContent = label;
+    btn.onclick = () => {
+      const blob = getBlobFn();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast(`Saved ${filename}`);
+    };
+    return btn;
+  }
+
+  function renderRichContent(container, text, incomingBundle) {
+    const allMedia = { ...VaultDB.mediaCache, ...(incomingBundle || {}) };
+    const parts = (text || "").split(TOKEN_PATTERN);
+
+    for (const part of parts) {
+      if (!part) continue;
+      if (allMedia[part]) {
+        const item = allMedia[part];
+        const b64 = item.b64 || item.b64_png || item.data || "";
+        const isSticker = part.startsWith("s:") || item.type === "sticker";
+        const name = item.name || part.replace(/^s:|:$/g, "").replace(/^:/, "");
+        const wrap = document.createElement("span");
+        wrap.className = isSticker ? "sticker-wrap" : "emoji-wrap";
+
+        const img = document.createElement("img");
+        img.src = `data:image/png;base64,${b64}`;
+        img.alt = part;
+        img.title = `${part} (click to save to vault)`;
+        img.className = isSticker ? "inline-sticker" : "inline-emoji";
+        img.onclick = () => openSaveMediaModal(b64, isSticker ? "sticker" : "emoji", name);
+
+        wrap.appendChild(img);
+        container.appendChild(wrap);
+      } else {
+        const span = document.createElement("span");
+        span.textContent = part;
+        container.appendChild(span);
+      }
+    }
+  }
+
+  function formatByteSize(byteLen) {
+    if (byteLen >= 1024 * 1024) return `${(byteLen / (1024 * 1024)).toFixed(2)} MB`;
+    return `${Math.max(1, Math.floor(byteLen / 1024))} KB`;
+  }
+
+  function renderMessageCard(pkt, isOwn) {
+    const card = document.createElement("div");
+    card.className = isOwn ? "msg own" : "msg";
+
+    const header = document.createElement("div");
+    header.className = "msg-header";
+    const ts = pkt.ts || new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    header.innerHTML = `<span class="msg-author">${pkt.sender || "Unknown"}</span><span>${ts}</span>`;
+    card.appendChild(header);
+
+    const body = document.createElement("div");
+    body.className = "msg-body";
+
+    const msgType = pkt.msg_type || (pkt.voice ? "voice" : (pkt.file_meta || pkt.file ? "file" : "text"));
+    const bundle = pkt.media_bundle || pkt.custom_media || {};
+
+    // 1. Text content (only render if msgType is text or pkt.text is explicitly present)
+    const msgText = msgType === "text" ? (pkt.content ?? pkt.text ?? "") : (pkt.text ?? "");
+    if (msgText) {
+      const textDiv = document.createElement("div");
+      renderRichContent(textDiv, msgText, bundle);
+      body.appendChild(textDiv);
+    }
+
+    // 2. File / Image / Voice attachment (supports Python's file_meta AND web's file/voice)
+    const meta = pkt.file_meta || {};
+    const rawB64 = meta.file_b64 || pkt.file?.b64 || pkt.voice?.b64 || null;
+    const fname = meta.filename || pkt.file?.name || pkt.voice?.name || "attachment.bin";
+
+    if (rawB64) {
+      const ext = fname.includes(".") ? fname.slice(fname.lastIndexOf(".")).toLowerCase() : "";
+      const rawBytes = b64ToBytes(rawB64);
+
+      if (msgType === "voice" || ext === ".ogg" || ext === ".webm" || ext === ".wav" || ext === ".mp3") {
+        const vMime = pkt.voice?.mime || "audio/ogg";
+        const vBlob = new Blob([rawBytes], { type: vMime });
+        const vWrap = document.createElement("div");
+        vWrap.className = "voice-card";
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.src = URL.createObjectURL(vBlob);
+        vWrap.appendChild(audio);
+        vWrap.appendChild(makeSaveButton(`Save Voice (${fname})`, () => vBlob, fname));
+        body.appendChild(vWrap);
+      } else if (msgType === "image" || IMAGE_EXTS.has(ext)) {
+        const img = document.createElement("img");
+        img.className = "msg-image";
+        img.src = URL.createObjectURL(new Blob([rawBytes]));
+        body.appendChild(img);
+        body.appendChild(makeSaveButton(`Save Image (${fname})`, () => new Blob([rawBytes]), fname));
+      } else {
+        const sizeLabel = meta.size || formatByteSize(rawBytes.length);
+        const box = document.createElement("div");
+        box.className = "file-card";
+        box.innerHTML = `<span style="font-family:var(--font-mono); font-size:12px;">[FILE] ${fname} (${sizeLabel})</span>`;
+        box.appendChild(makeSaveButton("Save File", () => new Blob([rawBytes]), fname));
+        body.appendChild(box);
+      }
+    }
+
+
+    card.querySelectorAll("img").forEach((img) => {
+      if (!img.complete) {
+        img.addEventListener("load", scrollFeed, { once: true });
+      }
+    });
+
+    card.appendChild(body);
+    feedEl.appendChild(card);
+    scrollFeed();
+
+  }
+
+  async function sendChatMessage(extra = {}) {
+    const input = document.getElementById("msg-input");
+    const text = input.value.trim();
+    if (!text && !extra.file && !extra.voice) return;
+    if (!Session.crypto) {
+      showToast("Connect to or host an encrypted room first.", true);
+      return;
+    }
+
+    const mediaBundle = {};
+    const matches = text.match(TOKEN_PATTERN) || [];
+    for (const tok of matches) {
+      if (VaultDB.mediaCache[tok]) {
+        mediaBundle[tok] = {
+          name: VaultDB.mediaCache[tok].name,
+          type: VaultDB.mediaCache[tok].type,
+          b64: VaultDB.mediaCache[tok].b64
+        };
+      }
+    }
+
+    let pkt;
+    const ts = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    if (extra.voice || extra.file) {
+      const att = extra.voice || extra.file;
+      const rawBytes = b64ToBytes(att.b64);
+      const sizeStr = formatByteSize(rawBytes.length);
+      pkt = {
+        kind: "chat",
+        sender: Session.username,
+        is_owner: Session.isOwner,
+        msg_type: extra.voice ? "voice" : "file",
+        file_meta: {
+          filename: att.name,
+          size: sizeStr,
+          file_b64: att.b64
+        },
+        ts
+      };
+    } else {
+      pkt = {
+        kind: "chat",
+        sender: Session.username,
+        is_owner: Session.isOwner,
+        msg_type: "text",
+        content: text,
+        media_bundle: mediaBundle,
+        ts
+      };
+    }
+
+    input.value = "";
+    renderMessageCard(pkt, true);
+    await Session.sendPacket(pkt);
+  }
+
+  // --- VAULT UI HANDLERS ---
+  function setVaultUnlockedUI(unlocked) {
+    document.getElementById("vault-logged-out").style.display = unlocked ? "none" : "flex";
+    document.getElementById("vault-logged-in").style.display = unlocked ? "flex" : "none";
+    document.getElementById("active-user-lbl").textContent = unlocked ? VaultDB.username : "";
+    if (unlocked && !Session.crypto) {
+      document.getElementById("room-title").textContent = `#${VaultDB.username} // Offline`;
+    }
+  }
+
+  document.getElementById("btn-register").onclick = async () => {
+    try {
+      const u = document.getElementById("vault-user").value;
+      const p = document.getElementById("vault-pass").value;
+      await VaultDB.createAccount(u, p);
+      setVaultUnlockedUI(true);
+      showToast("Encrypted vault created!");
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-login").onclick = async () => {
+    try {
+      const u = document.getElementById("vault-user").value;
+      const p = document.getElementById("vault-pass").value;
+      await VaultDB.authenticate(u, p);
+      setVaultUnlockedUI(true);
+      showToast("Vault unlocked!");
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-logout").onclick = () => {
+    VaultDB.db = null;
+    VaultDB.fernet = null;
+    VaultDB.username = "";
+    VaultDB.mediaCache = {};
+    setVaultUnlockedUI(false);
+    showToast("Vault locked.");
+  };
+
+  document.getElementById("btn-export-db").onclick = () => {
+    if (!VaultDB.db) return;
+    const data = VaultDB.db.export();
+    const blob = new Blob([data], { type: "application/x-sqlite3" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${VaultDB.username.toLowerCase()}.db`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    showToast("Exported encrypted SQLite .db");
+  };
+
+  document.getElementById("btn-import-db").onclick = () => {
+    document.getElementById("import-db-input").click();
+  };
+
+  document.getElementById("import-db-input").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const u = document.getElementById("vault-user").value.trim();
+      const p = document.getElementById("vault-pass").value;
+      if (!u || !p) throw new Error("Enter username & master password before importing .db.");
+      const buf = await file.arrayBuffer();
+      await VaultDB.importExternalDb(buf, u, p);
+      setVaultUnlockedUI(true);
+      showToast("Imported .db into browser vault!");
+    } catch (err) {
+      showToast(err.message, true);
+    }
+    e.target.value = "";
+  };
+
+  // --- RELAY ROOM HANDLERS ---
+  document.getElementById("btn-host").onclick = async () => {
+    try {
+      const c = await new RoomCrypto(
+        document.getElementById("relay-domain").value,
+        document.getElementById("room-name").value,
+        document.getElementById("room-pass").value
+      ).init();
+      showToast("Probing room availability...");
+      const inUse = await Session.probeRoom(c);
+      if (inUse) {
+        showToast("Room is already active! Use Join Room instead.", true);
+        return;
+      }
+      await Session.connect(c, true);
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-join").onclick = async () => {
+    try {
+      const c = await new RoomCrypto(
+        document.getElementById("relay-domain").value,
+        document.getElementById("room-name").value,
+        document.getElementById("room-pass").value
+      ).init();
+      await Session.connect(c, false);
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-copy-link").onclick = async () => {
+    try {
+      const c = Session.crypto || await new RoomCrypto(
+        document.getElementById("relay-domain").value,
+        document.getElementById("room-name").value,
+        document.getElementById("room-pass").value
+      ).init();
+      const link = c.buildShareLink();
+      await navigator.clipboard.writeText(link);
+      showToast("Invite link copied to clipboard!");
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-paste-link").onclick = async () => {
+    const link = prompt("Paste vhpelican:// invite link:");
+    if (!link) return;
+    try {
+      const c = await RoomCrypto.fromShareLink(link);
+      document.getElementById("relay-domain").value = c.domain;
+      document.getElementById("room-name").value = c.roomName;
+      document.getElementById("room-pass").value = c.roomPassword;
+      await Session.connect(c, false);
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  };
+
+  document.getElementById("btn-leave-room").onclick = async () => {
+    if (Session.isOwner) {
+      await Session.deleteRoom();
+    } else {
+      await Session.disconnect();
+    }
+  };
+
+  // --- CUSTOM MEDIA LIBRARY & UPLOAD ---
+  let pendingMediaType = "emoji";
+  let pendingPngB64 = "";
+
+  function openSaveMediaModal(pngB64, mediaType, defaultName = "") {
+    if (!VaultDB.db) {
+      showToast("Unlock your local vault to save emojis/stickers.", true);
+      return;
+    }
+    pendingMediaType = mediaType;
+    pendingPngB64 = pngB64;
+    document.getElementById("save-media-title").textContent = `Save Custom ${mediaType === "sticker" ? "Sticker" : "Emoji"}`;
+    document.getElementById("save-media-preview").src = `data:image/png;base64,${pngB64}`;
+    document.getElementById("save-media-name").value = defaultName;
+    document.getElementById("modal-save-media").classList.add("open");
+  }
+
+  function resizeImageFileToPngB64(file, maxDim) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/png");
+        resolve(dataUrl.split(",")[1]);
+      };
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.src = url;
+    });
+  }
+
+  document.getElementById("btn-add-emoji").onclick = () => {
+    if (!VaultDB.db) return showToast("Unlock your vault first.", true);
+    pendingMediaType = "emoji";
+    document.getElementById("media-upload-input").click();
+  };
+
+  document.getElementById("btn-add-sticker").onclick = () => {
+    if (!VaultDB.db) return showToast("Unlock your vault first.", true);
+    pendingMediaType = "sticker";
+    document.getElementById("media-upload-input").click();
+  };
+
+  document.getElementById("media-upload-input").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const maxDim = pendingMediaType === "sticker" ? 160 : 64;
+      const b64 = await resizeImageFileToPngB64(file, maxDim);
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      openSaveMediaModal(b64, pendingMediaType, baseName);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+    e.target.value = "";
+  };
+
+  document.getElementById("btn-confirm-save-media").onclick = async () => {
+    try {
+      const name = document.getElementById("save-media-name").value;
+      const saved = await VaultDB.saveMedia(name, pendingMediaType, pendingPngB64);
+      document.getElementById("modal-save-media").classList.remove("open");
+      showToast(`Saved ${pendingMediaType === "sticker" ? `s:${saved}:` : `:${saved}:`}`);
+      renderLibraryGrid();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+
+  document.getElementById("btn-cancel-save-media").onclick = () => {
+    document.getElementById("modal-save-media").classList.remove("open");
+  };
+
+  function renderLibraryGrid() {
+    const grid = document.getElementById("lib-grid");
+    const q = document.getElementById("lib-search").value.trim().toLowerCase();
+    grid.innerHTML = "";
+    for (const [token, item] of Object.entries(VaultDB.mediaCache)) {
+      if (q && !token.toLowerCase().includes(q)) continue;
+      const cell = document.createElement("div");
+      cell.className = "media-cell";
+      cell.innerHTML = `<img src="data:image/png;base64,${item.b64}" /><span>${token}</span>`;
+      cell.onclick = () => {
+        const inp = document.getElementById("msg-input");
+        inp.value = (inp.value ? inp.value + " " : "") + token + " ";
+        inp.focus();
+        document.getElementById("modal-library").classList.remove("open");
+      };
+      cell.oncontextmenu = async (ev) => {
+        ev.preventDefault();
+        if (confirm(`Delete ${token} from vault?`)) {
+          await VaultDB.deleteMedia(item.name, item.type);
+          renderLibraryGrid();
+        }
+      };
+      grid.appendChild(cell);
+    }
+  }
+
+  document.getElementById("btn-open-library").onclick = () => {
+    renderLibraryGrid();
+    document.getElementById("modal-library").classList.add("open");
+  };
+  document.getElementById("btn-close-lib").onclick = () => {
+    document.getElementById("modal-library").classList.remove("open");
+  };
+  document.getElementById("lib-search").oninput = renderLibraryGrid;
+
+  // --- COMPOSER & ATTACHMENTS ---
+  const attachMenu = document.getElementById("attach-menu");
+  document.getElementById("btn-attach").onclick = (e) => {
+    e.stopPropagation();
+    attachMenu.classList.toggle("open");
+  };
+  document.addEventListener("click", () => attachMenu.classList.remove("open"));
+
+  document.getElementById("menu-emoji").onclick = () => {
+    renderLibraryGrid();
+    document.getElementById("modal-library").classList.add("open");
+  };
+
+  document.getElementById("menu-file").onclick = () => {
+    document.getElementById("file-attach-input").click();
+  };
+
+  document.getElementById("file-attach-input").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > MAX_RAW_FILE_BYTES) {
+      showToast("File exceeds 18MB limit.", true);
+      e.target.value = "";
+      return;
+    }
+    const buf = await file.arrayBuffer();
+    const b64 = bytesToB64(new Uint8Array(buf));
+    await sendChatMessage({ file: { name: file.name, b64 } });
+    e.target.value = "";
+  };
+
+  document.getElementById("btn-send").onclick = () => sendChatMessage();
+
+  const msgInput = document.getElementById("msg-input");
+  msgInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage();
+    } else if (Session.crypto && Date.now() - Session.lastTypingSent > 2500) {
+      Session.lastTypingSent = Date.now();
+      Session.sendPacket({ kind: "sys_typing", sender: Session.username });
+    }
+  });
+
+  // --- VOICE RECORDER ---
+  let mediaRecorder = null;
+  let recChunks = [];
+  let recStream = null;
+  let recStartTime = 0;
+  let recElapsedPaused = 0;
+  let recTimerInterval = null;
+  let recFinalBlob = null;
+
+  function resetVoiceModal() {
+    clearInterval(recTimerInterval);
+    if (recStream) recStream.getTracks().forEach(t => t.stop());
+    mediaRecorder = null;
+    recStream = null;
+    recChunks = [];
+    recFinalBlob = null;
+    recElapsedPaused = 0;
+    document.getElementById("rec-status").textContent = "READY TO RECORD";
+    document.getElementById("rec-timer").textContent = "0:00 | 0.0 KB / 10.0 MB";
+    document.getElementById("rec-start").disabled = false;
+    document.getElementById("rec-pause").disabled = true;
+    document.getElementById("rec-pause").textContent = "Pause";
+    document.getElementById("rec-stop").disabled = true;
+    document.getElementById("rec-post-row").style.display = "none";
+  }
+
+  document.getElementById("menu-voice").onclick = () => {
+    resetVoiceModal();
+    document.getElementById("modal-voice").classList.add("open");
+  };
+
+  document.getElementById("rec-close").onclick = () => {
+    resetVoiceModal();
+    document.getElementById("modal-voice").classList.remove("open");
+  };
+
+  document.getElementById("rec-start").onclick = async () => {
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")
+        ? "audio/ogg;codecs=opus"
+        : (MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "");
+      mediaRecorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
+      recChunks = [];
+      recStartTime = Date.now();
+
+      mediaRecorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+        const totalBytes = recChunks.reduce((acc, c) => acc + c.size, 0);
+        if (totalBytes >= MAX_VOICE_OGG_BYTES && mediaRecorder.state !== "inactive") {
+          mediaRecorder.stop();
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        clearInterval(recTimerInterval);
+        if (recStream) recStream.getTracks().forEach(t => t.stop());
+        recFinalBlob = new Blob(recChunks, { type: mediaRecorder.mimeType || "audio/ogg" });
+        document.getElementById("rec-status").textContent = `FINISHED (${(recFinalBlob.size / 1024).toFixed(1)} KB)`;
+        document.getElementById("rec-start").disabled = true;
+        document.getElementById("rec-pause").disabled = true;
+        document.getElementById("rec-stop").disabled = true;
+        document.getElementById("rec-post-row").style.display = "flex";
+      };
+
+      mediaRecorder.start(250);
+      document.getElementById("rec-status").textContent = "RECORDING IN RAM...";
+      document.getElementById("rec-start").disabled = true;
+      document.getElementById("rec-pause").disabled = false;
+      document.getElementById("rec-stop").disabled = false;
+
+      recTimerInterval = setInterval(() => {
+        if (!mediaRecorder || mediaRecorder.state === "paused") return;
+        const sec = Math.floor((recElapsedPaused + (Date.now() - recStartTime)) / 1000);
+        const totalBytes = recChunks.reduce((acc, c) => acc + c.size, 0);
+        const m = Math.floor(sec / 60);
+        const s = String(sec % 60).padStart(2, "0");
+        document.getElementById("rec-timer").textContent = `${m}:${s} | ${(totalBytes / 1024).toFixed(1)} KB / 10.0 MB`;
+      }, 300);
+    } catch (err) {
+      showToast("Microphone access denied or unavailable.", true);
+    }
+  };
+  document.getElementById("rec-pause").onclick = () => {
+    if (!mediaRecorder) return;
+    if (mediaRecorder.state === "recording") {
+      mediaRecorder.pause();
+      recElapsedPaused += Date.now() - recStartTime;
+      document.getElementById("rec-pause").textContent = "Resume";
+      document.getElementById("rec-status").textContent = "PAUSED";
+    } else if (mediaRecorder.state === "paused") {
+      mediaRecorder.resume();
+      recStartTime = Date.now();
+      document.getElementById("rec-pause").textContent = "Pause";
+      document.getElementById("rec-status").textContent = "RECORDING IN RAM...";
+    }
+  };
+
+  document.getElementById("rec-stop").onclick = () => {
+    if (mediaRecorder && mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+  };
+
+  document.getElementById("rec-discard").onclick = resetVoiceModal;
+
+  document.getElementById("rec-send").onclick = async () => {
+    if (!recFinalBlob) return;
+    const buf = await recFinalBlob.arrayBuffer();
+    const b64 = bytesToB64(new Uint8Array(buf));
+    const mime = recFinalBlob.type || "audio/ogg";
+    resetVoiceModal();
+    document.getElementById("modal-voice").classList.remove("open");
+    await sendChatMessage({
+      voice: {
+        name: `voice_${Date.now()}.ogg`,
+        mime,
+        b64
+      }
+    });
+  };
+})();
+</script>
+</body>
+</html>
