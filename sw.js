@@ -1,4 +1,4 @@
-const CACHE_NAME = "vhpelican-pwa-v3";
+const CACHE_NAME = "vhpelican-pwa-v4";
 const SHARE_CACHE = "vhpelican-share-tmp";
 const APP_SHELL = [
   "./vhp.html",
@@ -33,8 +33,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Handle Android PWA Share Target POST
-  if (event.request.method === "POST" && url.searchParams.has("share-target")) {
+  // 1. Handle Android PWA Share Target POST (same-origin)
+  if (url.origin === self.location.origin && event.request.method === "POST" && url.searchParams.has("share-target")) {
     event.respondWith((async () => {
       const formData = await event.request.formData();
       const cache = await caches.open(SHARE_CACHE);
@@ -77,7 +77,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // 2. Serve & immediately wipe temporary share payload when page consumes it
-  if (url.pathname.endsWith("/__consume_share__")) {
+  if (url.origin === self.location.origin && url.pathname.endsWith("/__consume_share__")) {
     event.respondWith((async () => {
       const cache = await caches.open(SHARE_CACHE);
       const metaRes = await cache.match("/__shared_meta__");
@@ -95,7 +95,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.endsWith("/__consume_share_file__")) {
+  if (url.origin === self.location.origin && url.pathname.endsWith("/__consume_share_file__")) {
     event.respondWith((async () => {
       const cache = await caches.open(SHARE_CACHE);
       const fileRes = await cache.match("/__shared_file__");
@@ -105,12 +105,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Never cache Cloudflare Worker relay traffic
-  if (url.pathname.endsWith("/poll") || url.pathname.endsWith("/send") || url.pathname.endsWith("/delete")) {
+  // 3. Only cache sql.js from cdnjs; let all other cross-origin requests pass straight through untouched
+  if (url.origin !== self.location.origin) {
+    if (url.hostname === "https://cloudflare.com") {
+      event.respondWith(
+        caches.match(event.request).then((cached) => cached || fetch(event.request))
+      );
+    }
     return;
   }
 
-  // 4. Network-first for HTML, cache-first for static assets
+  // 4. Network-first for HTML, cache-first for same-origin static assets
   if (event.request.mode === "navigate" || url.pathname.endsWith("vhp.html")) {
     event.respondWith(
       fetch(event.request)
