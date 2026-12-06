@@ -1,4 +1,5 @@
-const CACHE_NAME = "vhpelican-pwa-v1";
+const CACHE_NAME = "vhpelican-pwa-v3";
+const SHARE_CACHE = "vhpelican-share-tmp";
 const APP_SHELL = [
   "./vhp.html",
   "./manifest.json",
@@ -9,7 +10,9 @@ const APP_SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(APP_SHELL.map((url) => cache.add(url)))
+    )
   );
   self.skipWaiting();
 });
@@ -17,7 +20,11 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== SHARE_CACHE)
+          .map((k) => caches.delete(k))
+      )
     )
   );
   self.clients.claim();
@@ -26,12 +33,84 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Never cache Cloudflare Worker relay traffic
+  // 1. Handle Android PWA Share Target POST
+  if (event.request.method === "POST" && url.searchParams.has("share-target")) {
+    event.respondWith((async () => {
+      const formData = await event.request.formData();
+      const cache = await caches.open(SHARE_CACHE);
+
+      const meta = {
+        title: formData.get("title") || "",
+        text: formData.get("text") || "",
+        url: formData.get("url") || "",
+        hasFile: false,
+        fileName: "",
+        fileType: ""
+      };
+
+      const file = formData.get("shared_files");
+      if (file && typeof file.arrayBuffer === "function" && file.size > 0) {
+        meta.hasFile = true;
+        meta.fileName = file.name || `shared_${Date.now()}`;
+        meta.fileType = file.type || "application/octet-stream";
+        await cache.put(
+          "/__shared_file__",
+          new Response(file, {
+            headers: {
+              "Content-Type": meta.fileType,
+              "X-File-Name": encodeURIComponent(meta.fileName)
+            }
+          })
+        );
+      }
+
+      await cache.put(
+        "/__shared_meta__",
+        new Response(JSON.stringify(meta), {
+          headers: { "Content-Type": "application/json" }
+        })
+      );
+
+      return Response.redirect("./vhp.html?shared=1", 303);
+    })());
+    return;
+  }
+
+  // 2. Serve & immediately wipe temporary share payload when page consumes it
+  if (url.pathname.endsWith("/__consume_share__")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHARE_CACHE);
+      const metaRes = await cache.match("/__shared_meta__");
+      if (!metaRes) {
+        return new Response(JSON.stringify({ empty: true }), {
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      const meta = await metaRes.json();
+      await cache.delete("/__shared_meta__");
+      return new Response(JSON.stringify(meta), {
+        headers: { "Content-Type": "application/json" }
+      });
+    })());
+    return;
+  }
+
+  if (url.pathname.endsWith("/__consume_share_file__")) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHARE_CACHE);
+      const fileRes = await cache.match("/__shared_file__");
+      await cache.delete("/__shared_file__");
+      return fileRes || new Response(null, { status: 404 });
+    })());
+    return;
+  }
+
+  // 3. Never cache Cloudflare Worker relay traffic
   if (url.pathname.endsWith("/poll") || url.pathname.endsWith("/send") || url.pathname.endsWith("/delete")) {
     return;
   }
 
-  // Network-first for HTML so updates deploy immediately, cache-first for static assets
+  // 4. Network-first for HTML, cache-first for static assets
   if (event.request.mode === "navigate" || url.pathname.endsWith("vhp.html")) {
     event.respondWith(
       fetch(event.request)
