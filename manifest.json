@@ -1,0 +1,19 @@
+{
+  "name": "VHPelican",
+  "short_name": "VHPelican",
+  "description": "Secure E2E Dual-Layer AES-256-GCM Encrypted Chat Application.",
+  "start_url": "./vhp.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#111214",
+  "theme_color": "#9c1c22",
+  "icons": [
+    {
+      "src": "./vhp.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
