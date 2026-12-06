@@ -2111,13 +2111,7 @@ const feedEl = document.getElementById("feed");
   };
 let pendingSharedFile = null;
 
-  async function processIncomingShare() {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has("shared")) return;
-
-    // Clean URL immediately so reloads don't re-trigger
-    window.history.replaceState({}, document.title, window.location.pathname);
-
+  async function consumeSharePayload() {
     try {
       const metaRes = await fetch("./__consume_share__");
       if (!metaRes.ok) return;
@@ -2130,7 +2124,6 @@ let pendingSharedFile = null;
         .filter((v, idx, arr) => arr.indexOf(v) === idx)
         .join(" ");
 
-      // 1. Check if shared text contains a vhpelican:// invite link
       const inviteMatch = combinedText.match(/vhpelican:\/\/[^\s]+/i);
       if (inviteMatch) {
         const c = await RoomCrypto.fromShareLink(inviteMatch[0]);
@@ -2141,13 +2134,11 @@ let pendingSharedFile = null;
         return;
       }
 
-      // 2. Put any shared text/link into the message composer
       if (combinedText) {
         const inp = document.getElementById("msg-input");
         inp.value = inp.value ? `${inp.value} ${combinedText}` : combinedText;
       }
 
-      // 3. Retrieve & wipe shared file from temporary SW cache into RAM
       if (meta.hasFile) {
         const fileRes = await fetch("./__consume_share_file__");
         if (fileRes.ok) {
@@ -2171,7 +2162,30 @@ let pendingSharedFile = null;
     }
   }
 
-  // Hook into Session.connect so any queued shared file sends right after joining/hosting
+  async function processIncomingShare() {
+    const params = new URLSearchParams(window.location.search);
+
+    // If an already-open tab took over the share, close this duplicate launch tab immediately
+    if (params.has("shared_handed_off")) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      window.close();
+      return;
+    }
+
+    if (!params.has("shared")) return;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    await consumeSharePayload();
+  }
+
+  // Receive shares sent from other apps while this tab is already open & connected
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (event.data?.type === "VHP_INCOMING_SHARE") {
+        consumeSharePayload();
+      }
+    });
+  }
+
   const _origSessionConnect = Session.connect.bind(Session);
   Session.connect = async function (cryptoObj, isOwner) {
     await _origSessionConnect(cryptoObj, isOwner);
@@ -2184,7 +2198,7 @@ let pendingSharedFile = null;
   };
 
   window.addEventListener("load", () => {
-    setTimeout(processIncomingShare, 300);
+    setTimeout(processIncomingShare, 200);
   });
 })();
 </script>
