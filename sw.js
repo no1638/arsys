@@ -1,4 +1,4 @@
-const CACHE_NAME = "vhpelican-pwa-v5";
+const CACHE_NAME = "vhpelican-pwa-v6";
 const SHARE_CACHE = "vhpelican-share-tmp";
 const APP_SHELL = [
   "./vhp.html",
@@ -70,6 +70,17 @@ self.addEventListener("fetch", (event) => {
           headers: { "Content-Type": "application/json" }
         })
       );
+
+      // Check if an existing VHPelican window is already open
+      const openClients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const activeClient = openClients.find((c) => c.url.includes("vhp.html"));
+
+      if (activeClient) {
+        // Tell the already-open tab to consume the share immediately without reloading!
+        activeClient.postMessage({ type: "VHP_INCOMING_SHARE" });
+        try { await activeClient.focus(); } catch {}
+        return Response.redirect("./vhp.html?shared_handed_off=1", 303);
+      }
 
       return Response.redirect("./vhp.html?shared=1", 303);
     })());
