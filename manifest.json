@@ -1,4 +1,5 @@
 {
+  "id": "/arsys/vhp.html",
   "name": "VHPelican",
   "short_name": "VHPelican",
   "description": "Secure E2E Dual-Layer AES-256-GCM Encrypted Chat Application.",
@@ -10,10 +11,22 @@
   "theme_color": "#9c1c22",
   "icons": [
     {
+      "src": "./vhp_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "./vhp.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./vhp.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
