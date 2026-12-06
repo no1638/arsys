@@ -1,4 +1,4 @@
-const CACHE_NAME = "vhpelican-pwa-v4";
+const CACHE_NAME = "vhpelican-pwa-v5";
 const SHARE_CACHE = "vhpelican-share-tmp";
 const APP_SHELL = [
   "./vhp.html",
