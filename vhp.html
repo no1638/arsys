@@ -6,9 +6,9 @@
   <meta property="og:title" content="VHPelican">
   <meta property="og:description" content="Secure E2E Dual-Layer RSA + AES-256-GCM Encrypted Chat Application.">
   <meta property="og:url" content="https://no1638.github.io/arsys/vhp.html">
-  <meta property="og:image" content="https://github.com/no1638/arsys/blob/main/vhp.png">
+  <meta property="og:image" content="vhp.png">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
-  <link rel="icon" type="image/png" href="https://github.com/no1638/arsys/blob/main/vhp.png">
+  <link rel="icon" type="image/png" href="vhp.png">
 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -552,12 +552,13 @@
     <div class="section" id="vault-section">
       <div class="section-title">Encrypted SQLite Vault</div>
       <div id="vault-logged-out" style="display:flex; flex-direction:column; gap:6px;">
-        <input type="text" id="vault-user" placeholder="Username" />
+        <input type="text" id="vault-user" placeholder="Username (auto-filled on .db import)" />
         <input type="password" id="vault-pass" placeholder="Master Vault Password" />
         <div class="row">
           <button id="btn-login" class="red">Unlock Vault</button>
           <button id="btn-register">Create Vault</button>
         </div>
+        <button id="btn-login-import-db">Import .db & Unlock</button>
       </div>
       <div id="vault-logged-in" style="display:none; flex-direction:column; gap:6px;">
         <div style="font-size:12px; color:#4ade80; font-family:var(--font-mono);">
@@ -569,7 +570,7 @@
         </div>
         <button id="btn-logout" class="danger">Lock Vault</button>
       </div>
-            <input type="file" id="import-db-input" accept=".db,.sqlite,.sqlite3" style="display:none;" />
+      <input type="file" id="import-db-input" accept=".db,.sqlite,.sqlite3" style="display:none;" />
     </div>
 
     <!-- Encrypted Room Relay Section -->
@@ -717,7 +718,7 @@
     if (deltaX < -60) closeDrawer();
   }, { passive: true });
 })();
-  
+
 (() => {
   const MAX_RAW_FILE_BYTES = 18 * 1024 * 1024;
   const MAX_VOICE_OGG_BYTES = 10 * 1024 * 1024;
@@ -947,6 +948,71 @@ class WebFernet {
       return { authHash, fernetKey };
     },
 
+    ensureSchema(dbInstance) {
+      dbInstance.run(`
+        CREATE TABLE IF NOT EXISTS user_vault (
+          key_name TEXT PRIMARY KEY,
+          encrypted_blob BLOB NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS saved_connections (
+          conn_id TEXT PRIMARY KEY,
+          encrypted_payload BLOB NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS local_media (
+          media_id TEXT PRIMARY KEY,
+          media_type TEXT NOT NULL,
+          encrypted_payload BLOB NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+
+    async writeVaultItem(keyName, valueObj, dbInstance = this.db, fernetInstance = this.fernet) {
+      const tokenStr = await fernetInstance.encrypt(enc.encode(JSON.stringify(valueObj)));
+      dbInstance.run(
+        `INSERT INTO user_vault (key_name, encrypted_blob, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key_name) DO UPDATE SET
+           encrypted_blob=excluded.encrypted_blob,
+           updated_at=excluded.updated_at`,
+        [keyName, enc.encode(tokenStr), new Date().toISOString()]
+      );
+    },
+
+    async readVaultItem(keyName, dbInstance = this.db, fernetInstance = this.fernet) {
+      const res = dbInstance.exec("SELECT encrypted_blob FROM user_vault WHERE key_name = ?", [keyName]);
+      if (!res.length || !res[0].values.length) return null;
+      const raw = res[0].values[0][0];
+      const tokenStr = raw instanceof Uint8Array ? dec.decode(raw) : String(raw);
+      const plainBytes = await fernetInstance.decrypt(tokenStr);
+      return JSON.parse(dec.decode(plainBytes));
+    },
+
+    writePortableAuthMeta(dbInstance, username, saltB64, authHash) {
+      const metaJson = JSON.stringify({ username, salt: saltB64, auth_hash: authHash });
+      dbInstance.run(
+        `INSERT INTO user_vault (key_name, encrypted_blob, updated_at)
+         VALUES ('__vault_meta__', ?, ?)
+         ON CONFLICT(key_name) DO UPDATE SET
+           encrypted_blob=excluded.encrypted_blob,
+           updated_at=excluded.updated_at`,
+        [enc.encode(metaJson), new Date().toISOString()]
+      );
+    },
+
+    readPortableAuthMeta(dbInstance) {
+      try {
+        const res = dbInstance.exec("SELECT encrypted_blob FROM user_vault WHERE key_name = '__vault_meta__'");
+        if (!res.length || !res[0].values.length) return null;
+        const raw = res[0].values[0][0];
+        const jsonStr = raw instanceof Uint8Array ? dec.decode(raw) : String(raw);
+        return JSON.parse(jsonStr);
+      } catch {
+        return null;
+      }
+    },
+
     _idbOpen() {
       return new Promise((resolve, reject) => {
         const req = indexedDB.open("VHPelicanVaultStore", 1);
@@ -960,8 +1026,12 @@ class WebFernet {
       if (!this.db || !this.username) return;
       const exported = this.db.export();
       const idb = await this._idbOpen();
-      const tx = idb.transaction("dbs", "readwrite");
-      tx.objectStore("dbs").put(exported, this.username.toLowerCase());
+      return new Promise((resolve, reject) => {
+        const tx = idb.transaction("dbs", "readwrite");
+        tx.objectStore("dbs").put(exported, this.username.toLowerCase());
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
     },
 
     async loadDbFromBrowser(username) {
@@ -982,22 +1052,25 @@ class WebFernet {
       if (accounts[username.toLowerCase()]) throw new Error("Account already exists locally.");
 
       const salt = crypto.getRandomValues(new Uint8Array(16));
+      const saltB64 = bytesToB64(salt);
       const { authHash, fernetKey } = await this.deriveSecrets(password, salt);
 
       accounts[username.toLowerCase()] = {
         username,
-        salt: bytesToB64(salt),
+        salt: saltB64,
         auth_hash: authHash
       };
       localStorage.setItem("vhp_accounts", JSON.stringify(accounts));
 
-      this.db = new this.SQL.Database();
-      this.db.run(`
-        CREATE TABLE IF NOT EXISTS user_vault (key_name TEXT PRIMARY KEY, encrypted_blob BLOB NOT NULL, updated_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS local_media (media_id TEXT PRIMARY KEY, media_type TEXT NOT NULL, encrypted_payload BLOB NOT NULL, created_at TEXT NOT NULL);
-      `);
+      const dbInstance = new this.SQL.Database();
+      const fernetInstance = new WebFernet(fernetKey);
+      this.ensureSchema(dbInstance);
+      this.writePortableAuthMeta(dbInstance, username, saltB64, authHash);
+      await this.writeVaultItem("profile_meta", { username, e2e_ready: false }, dbInstance, fernetInstance);
+
+      this.db = dbInstance;
       this.username = username;
-      this.fernet = new WebFernet(fernetKey);
+      this.fernet = fernetInstance;
       await this.saveDbToBrowser();
       await this.reloadMedia();
     },
@@ -1014,30 +1087,88 @@ class WebFernet {
       if (authHash !== rec.auth_hash) throw new Error("Invalid master password.");
 
       const savedBytes = await this.loadDbFromBrowser(rec.username);
-      this.db = savedBytes ? new this.SQL.Database(savedBytes) : new this.SQL.Database();
-      this.db.run(`
-        CREATE TABLE IF NOT EXISTS user_vault (key_name TEXT PRIMARY KEY, encrypted_blob BLOB NOT NULL, updated_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS local_media (media_id TEXT PRIMARY KEY, media_type TEXT NOT NULL, encrypted_payload BLOB NOT NULL, created_at TEXT NOT NULL);
-      `);
+      const dbInstance = savedBytes ? new this.SQL.Database(savedBytes) : new this.SQL.Database();
+      const fernetInstance = new WebFernet(fernetKey);
+      this.ensureSchema(dbInstance);
+      this.writePortableAuthMeta(dbInstance, rec.username, rec.salt, rec.auth_hash);
+
+      this.db = dbInstance;
       this.username = rec.username;
-      this.fernet = new WebFernet(fernetKey);
+      this.fernet = fernetInstance;
+      await this.saveDbToBrowser();
       await this.reloadMedia();
     },
 
-    async importExternalDb(fileBytes, username, password) {
+    async importExternalDb(fileBytes, derivedUsername, password) {
       await this.initSql();
-      const testDb = new this.SQL.Database(new Uint8Array(fileBytes));
+      const username = (derivedUsername || "").trim();
+      if (!username) throw new Error("Could not determine username from .db filename.");
+      if (!password) throw new Error("Enter your master password before importing .db.");
+
+      const importedDb = new this.SQL.Database(new Uint8Array(fileBytes));
+      this.ensureSchema(importedDb);
+
       const accounts = JSON.parse(localStorage.getItem("vhp_accounts") || "{}");
-      const rec = accounts[username.toLowerCase()];
-      if (rec) {
-        const { authHash, fernetKey } = await this.deriveSecrets(password, b64ToBytes(rec.salt));
-        if (authHash !== rec.auth_hash) throw new Error("Invalid password for imported database.");
-        this.fernet = new WebFernet(fernetKey);
-      } else {
-        throw new Error("Create the local account with the same username & master password first, then import its .db file.");
+      const existingRec = accounts[username.toLowerCase()];
+      const embeddedMeta = this.readPortableAuthMeta(importedDb);
+
+      let saltB64 = embeddedMeta?.salt || existingRec?.salt || "";
+      let expectedHash = embeddedMeta?.auth_hash || existingRec?.auth_hash || "";
+
+      if (!saltB64) {
+        const manualSalt = prompt(
+          `This .db came from desktop without embedded salt metadata.\nPaste the base64 "salt" for "${username}" from user_data/accounts.json (or leave blank if this is a brand-new empty .db):`
+        );
+        if (manualSalt && manualSalt.trim()) {
+          saltB64 = manualSalt.trim();
+        } else {
+          saltB64 = bytesToB64(crypto.getRandomValues(new Uint8Array(16)));
+        }
       }
-      this.db = testDb;
-      this.username = rec.username;
+
+      const { authHash, fernetKey } = await this.deriveSecrets(password, b64ToBytes(saltB64));
+      if (expectedHash && authHash !== expectedHash) {
+        throw new Error("Invalid master password for imported database.");
+      }
+
+      const fernetInstance = new WebFernet(fernetKey);
+
+      // Cryptographically verify password against any existing encrypted row in user_vault or local_media
+      const vaultRows = importedDb.exec("SELECT key_name, encrypted_blob FROM user_vault WHERE key_name != '__vault_meta__' LIMIT 1");
+      if (vaultRows.length && vaultRows[0].values.length) {
+        const raw = vaultRows[0].values[0][1];
+        const tokenStr = raw instanceof Uint8Array ? dec.decode(raw) : String(raw);
+        try {
+          await fernetInstance.decrypt(tokenStr);
+        } catch {
+          throw new Error("Master password failed to decrypt imported vault data.");
+        }
+      } else {
+        const mediaRows = importedDb.exec("SELECT encrypted_payload FROM local_media LIMIT 1");
+        if (mediaRows.length && mediaRows[0].values.length) {
+          const raw = mediaRows[0].values[0][0];
+          const tokenStr = raw instanceof Uint8Array ? dec.decode(raw) : String(raw);
+          try {
+            await fernetInstance.decrypt(tokenStr);
+          } catch {
+            throw new Error("Master password failed to decrypt imported media library.");
+          }
+        }
+      }
+
+      // Sync account record into localStorage & embed portable meta so future exports stay self-contained
+      accounts[username.toLowerCase()] = {
+        username,
+        salt: saltB64,
+        auth_hash: authHash
+      };
+      localStorage.setItem("vhp_accounts", JSON.stringify(accounts));
+      this.writePortableAuthMeta(importedDb, username, saltB64, authHash);
+
+      this.db = importedDb;
+      this.username = username;
+
+      this.fernet = fernetInstance;
       await this.saveDbToBrowser();
       await this.reloadMedia();
     },
@@ -1047,15 +1178,23 @@ class WebFernet {
       const cleanName = name.trim().replace(/[^a-zA-Z0-9_-]/g, "_").replace(/^_+|_+$/g, "").toLowerCase();
       if (!cleanName) throw new Error("Invalid media name.");
 
+      this.ensureSchema(this.db);
       const mediaId = `${mediaType}:${cleanName}`;
-      const payload = JSON.stringify({ name: cleanName, type: mediaType, b64_png: pngB64 });
-      const encryptedBlob = await this.fernet.encrypt(enc.encode(payload));
+      const payload = JSON.stringify({
+        name: cleanName,
+        type: mediaType,
+        b64_png: pngB64
+      });
+      const encryptedToken = await this.fernet.encrypt(enc.encode(payload));
 
       this.db.run(
         `INSERT INTO local_media (media_id, media_type, encrypted_payload, created_at)
          VALUES (?, ?, ?, ?)
-         ON CONFLICT(media_id) DO UPDATE SET encrypted_payload=excluded.encrypted_payload, created_at=excluded.created_at`,
-        [mediaId, mediaType, enc.encode(encryptedBlob), new Date().toISOString()]
+         ON CONFLICT(media_id) DO UPDATE SET
+           media_type=excluded.media_type,
+           encrypted_payload=excluded.encrypted_payload,
+           created_at=excluded.created_at`,
+        [mediaId, mediaType, enc.encode(encryptedToken), new Date().toISOString()]
       );
       await this.saveDbToBrowser();
       await this.reloadMedia();
@@ -1072,6 +1211,7 @@ class WebFernet {
     async reloadMedia() {
       this.mediaCache = {};
       if (!this.db || !this.fernet) return;
+      this.ensureSchema(this.db);
       const res = this.db.exec("SELECT encrypted_payload FROM local_media ORDER BY created_at DESC");
       if (!res.length) return;
       for (const row of res[0].values) {
@@ -1557,6 +1697,16 @@ const feedEl = document.getElementById("feed");
     showToast("Exported encrypted SQLite .db");
   };
 
+  document.getElementById("btn-login-import-db").onclick = () => {
+    const p = document.getElementById("vault-pass").value;
+    if (!p) {
+      showToast("Enter your Master Vault Password first, then select your .db file.", true);
+      document.getElementById("vault-pass").focus();
+      return;
+    }
+    document.getElementById("import-db-input").click();
+  };
+
   document.getElementById("btn-import-db").onclick = () => {
     document.getElementById("import-db-input").click();
   };
@@ -1565,13 +1715,27 @@ const feedEl = document.getElementById("feed");
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const u = document.getElementById("vault-user").value.trim();
+      const filenameUser = file.name
+        .replace(/\.(db|sqlite|sqlite3)$/i, "")
+        .replace(/_vault$/i, "")
+        .trim();
+
+      const typedUser = document.getElementById("vault-user").value.trim();
+      const targetUser = filenameUser || typedUser || VaultDB.username;
+      if (targetUser) {
+        document.getElementById("vault-user").value = targetUser;
+      }
+
       const p = document.getElementById("vault-pass").value;
-      if (!u || !p) throw new Error("Enter username & master password before importing .db.");
+      if (!targetUser || !p) {
+        throw new Error("Enter your Master Vault Password before importing .db.");
+      }
+
       const buf = await file.arrayBuffer();
-      await VaultDB.importExternalDb(buf, u, p);
+      await VaultDB.importExternalDb(buf, targetUser, p);
       setVaultUnlockedUI(true);
-      showToast("Imported .db into browser vault!");
+      renderLibraryGrid();
+      showToast(`Imported & unlocked vault for "${VaultDB.username}" (${Object.keys(VaultDB.mediaCache).length} media items)!`);
     } catch (err) {
       showToast(err.message, true);
     }
