@@ -9,6 +9,9 @@
   "orientation": "any",
   "background_color": "#111214",
   "theme_color": "#9c1c22",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
   "icons": [
     {
       "src": "./vhp.png",
