@@ -4,8 +4,8 @@ const APP_SHELL = [
   "./vhp.html",
   "./manifest.json",
   "./vhp.png",
-  "https://cloudflare.com",
-  "https://cloudflare.com"
+  "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.7.0/sql-wasm.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.7.0/sql-wasm.wasm"
 ];
 
 self.addEventListener("install", (event) => {
